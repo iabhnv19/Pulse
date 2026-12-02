@@ -48,34 +48,6 @@ fun SpecsScreen(specs: DeviceSpecs?) {
                     )
                 }
             },
-            actions = {
-                Surface(
-                    onClick = { /* Audit action */ },
-                    shape = RoundedCornerShape(20.dp),
-                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f))
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        Icon(
-                            Icons.Default.Verified,
-                            contentDescription = null,
-                            modifier = Modifier.size(16.dp),
-                            tint = MaterialTheme.colorScheme.primary
-                        )
-                        Text(
-                            text = "Audit",
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-                    }
-                }
-                Spacer(Modifier.width(12.dp))
-            },
             colors = TopAppBarDefaults.topAppBarColors(
                 containerColor = MaterialTheme.colorScheme.background
             )
@@ -132,7 +104,7 @@ fun SpecsScreen(specs: DeviceSpecs?) {
 }
 
 // ────────────────────────────────────────────────────────────
-//  Material 3 Expressive Bento Components
+//  Material 3 Expressive Bento Components (Clean & Neutral)
 // ────────────────────────────────────────────────────────────
 
 @Composable
@@ -162,7 +134,7 @@ fun BentoHeroCard(
                         text = "ARM",
                         style = MaterialTheme.typography.displaySmall,
                         fontWeight = FontWeight.ExtraBold,
-                        color = MaterialTheme.colorScheme.primary
+                        color = MaterialTheme.colorScheme.onSurface
                     )
                     Spacer(Modifier.width(12.dp))
                     Column {
@@ -195,18 +167,15 @@ fun BentoHeroCard(
             ) {
                 StatusPillBadge(
                     icon = Icons.Default.CheckCircle,
-                    text = "Android $androidVersion",
-                    tint = MaterialTheme.colorScheme.primary
+                    text = "Android $androidVersion"
                 )
                 StatusPillBadge(
                     icon = Icons.Default.Wifi,
-                    text = "Connected",
-                    tint = MaterialTheme.colorScheme.tertiary
+                    text = "Connected"
                 )
                 StatusPillBadge(
                     icon = Icons.Default.Memory,
-                    text = "$cores Cores",
-                    tint = MaterialTheme.colorScheme.secondary
+                    text = "$cores Cores"
                 )
             }
 
@@ -234,7 +203,7 @@ fun BentoHeroCard(
                         text = "64-bit Nominal",
                         style = MaterialTheme.typography.labelMedium,
                         fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.primary
+                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.8f)
                     )
                 }
                 Spacer(Modifier.height(8.dp))
@@ -244,7 +213,7 @@ fun BentoHeroCard(
                         .fillMaxWidth()
                         .height(8.dp)
                         .clip(RoundedCornerShape(4.dp)),
-                    color = MaterialTheme.colorScheme.primary,
+                    color = MaterialTheme.colorScheme.onSurface,
                     trackColor = MaterialTheme.colorScheme.surfaceVariant
                 )
             }
@@ -255,11 +224,10 @@ fun BentoHeroCard(
 @Composable
 fun StatusPillBadge(
     icon: androidx.compose.ui.graphics.vector.ImageVector,
-    text: String,
-    tint: Color
+    text: String
 ) {
     Surface(
-        color = tint.copy(alpha = 0.12f),
+        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
         shape = RoundedCornerShape(12.dp)
     ) {
         Row(
@@ -271,13 +239,13 @@ fun StatusPillBadge(
                 imageVector = icon,
                 contentDescription = null,
                 modifier = Modifier.size(14.dp),
-                tint = tint
+                tint = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f)
             )
             Text(
                 text = text,
                 style = MaterialTheme.typography.labelSmall,
                 fontWeight = FontWeight.Bold,
-                color = tint
+                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.8f)
             )
         }
     }
@@ -302,13 +270,13 @@ fun BentoCpuCard(specs: DeviceSpecs?) {
                         modifier = Modifier
                             .size(40.dp)
                             .clip(RoundedCornerShape(12.dp))
-                            .background(MaterialTheme.colorScheme.primaryContainer),
+                            .background(MaterialTheme.colorScheme.surfaceVariant),
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
                             Icons.Outlined.Speed,
                             contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                            tint = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.8f),
                             modifier = Modifier.size(22.dp)
                         )
                     }
@@ -322,14 +290,14 @@ fun BentoCpuCard(specs: DeviceSpecs?) {
                     )
                 }
                 Surface(
-                    color = MaterialTheme.colorScheme.tertiaryContainer,
+                    color = MaterialTheme.colorScheme.surfaceVariant,
                     shape = RoundedCornerShape(10.dp)
                 ) {
                     Text(
                         text = "Safe Thermal",
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onTertiaryContainer,
+                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.8f),
                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
                     )
                 }
@@ -413,7 +381,7 @@ fun BentoRamCard(
                 Icon(
                     Icons.Outlined.Memory,
                     contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary,
+                    tint = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.8f),
                     modifier = Modifier.size(20.dp)
                 )
                 Spacer(Modifier.width(8.dp))
@@ -440,7 +408,7 @@ fun BentoRamCard(
             Text(
                 text = "$formFactor ($speed)",
                 style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.primary,
+                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f),
                 fontWeight = FontWeight.Medium,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
@@ -487,7 +455,7 @@ fun BentoStorageCard(
                 Icon(
                     Icons.Outlined.Storage,
                     contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary,
+                    tint = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.8f),
                     modifier = Modifier.size(20.dp)
                 )
                 Spacer(Modifier.width(8.dp))
@@ -514,7 +482,7 @@ fun BentoStorageCard(
             Text(
                 text = "Partition: UFS 2.2",
                 style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.primary,
+                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f),
                 fontWeight = FontWeight.Medium
             )
 
@@ -563,13 +531,13 @@ fun BentoGpuCard(specs: DeviceSpecs?) {
                         modifier = Modifier
                             .size(40.dp)
                             .clip(RoundedCornerShape(12.dp))
-                            .background(MaterialTheme.colorScheme.primaryContainer),
+                            .background(MaterialTheme.colorScheme.surfaceVariant),
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
                             Icons.Outlined.DeveloperBoard,
                             contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                            tint = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.8f),
                             modifier = Modifier.size(22.dp)
                         )
                     }
@@ -590,7 +558,7 @@ fun BentoGpuCard(specs: DeviceSpecs?) {
                         text = specs?.gpuVulkanVersion ?: "Vulkan 1.1+",
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.8f),
                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
                     )
                 }
