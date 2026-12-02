@@ -6,26 +6,40 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
-import com.example.taskmanager.benchmark.CpuBenchmarkEngine
-import com.example.taskmanager.benchmark.FullDeviceStressTestEngine
-import com.example.taskmanager.benchmark.GpuBenchmarkEngine
 import com.example.taskmanager.benchmark.StressTestResult
+import com.example.taskmanager.domain.FetchTelemetryUseCase
+import com.example.taskmanager.domain.ManageProcessesUseCase
+import com.example.taskmanager.domain.RunCpuBenchmarkUseCase
+import com.example.taskmanager.domain.RunFullDeviceStressTestUseCase
+import com.example.taskmanager.domain.RunGpuBenchmarkUseCase
+import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.FileOutputStream
 import java.io.RandomAccessFile
 import java.util.Locale
+import javax.inject.Inject
 import kotlin.time.Duration.Companion.seconds
 
-class MainViewModel(application: Application) : AndroidViewModel(application) {
-    private val repository = SystemMonitorRepository(application)
-    private val cpuEngine = CpuBenchmarkEngine()
-    private val gpuEngine = GpuBenchmarkEngine()
-    private val stressEngine = FullDeviceStressTestEngine(application)
+@HiltViewModel
+class MainViewModel @Inject constructor(
+    application: Application,
+    private val fetchTelemetryUseCase: FetchTelemetryUseCase,
+    private val runFullDeviceStressTestUseCase: RunFullDeviceStressTestUseCase,
+    private val runCpuBenchmarkUseCase: RunCpuBenchmarkUseCase,
+    private val runGpuBenchmarkUseCase: RunGpuBenchmarkUseCase,
+    private val manageProcessesUseCase: ManageProcessesUseCase
+) : AndroidViewModel(application) {
+
+    private var telemetryJob: Job? = null
+    private var processPollingJob: Job? = null
+    private var isPollingActive = true
 
     // ── Full Device Stress Test state ──────────────────────────────────────────
     var isStressTesting = mutableStateOf(false)
@@ -92,77 +106,89 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         private set
     var diskTestResult   = mutableStateOf("")
         private set
-    /** 0.0 – 1.0 progress for the benchmark progress indicator */
     var diskBenchProgress= mutableStateOf(0f)
         private set
-    /** Phase label shown during the benchmark */
     var diskBenchPhase   = mutableStateOf("")
         private set
 
     init {
-        deviceSpecs.value = repository.getDeviceSpecs()
-
         viewModelScope.launch {
-            repository.getRealTimeStats().collectLatest { newStats ->
-                stats.value = newStats
+            deviceSpecs.value = fetchTelemetryUseCase.getDeviceSpecs()
+        }
+        startPolling()
+    }
 
-                cpuHistory.add(newStats.cpuUsage)
-                if (cpuHistory.size > 60) cpuHistory.removeAt(0)
+    fun setPollingActive(active: Boolean) {
+        isPollingActive = active
+        if (active) {
+            if (telemetryJob?.isActive != true && processPollingJob?.isActive != true) {
+                startPolling()
+            }
+        } else {
+            telemetryJob?.cancel()
+            processPollingJob?.cancel()
+        }
+    }
 
-                ramHistory.add(newStats.ramUsed.toFloat())
-                if (ramHistory.size > 60) ramHistory.removeAt(0)
+    private fun startPolling() {
+        telemetryJob?.cancel()
+        processPollingJob?.cancel()
 
-                gpu3DHistory.add(newStats.gpuUsage3D)
-                if (gpu3DHistory.size > 60) gpu3DHistory.removeAt(0)
+        telemetryJob = viewModelScope.launch {
+            fetchTelemetryUseCase.getRealTimeStats().collectLatest { newStats ->
+                if (isPollingActive) {
+                    stats.value = newStats
 
-                gpuCopyHistory.add(newStats.gpuUsageCopy)
-                if (gpuCopyHistory.size > 60) gpuCopyHistory.removeAt(0)
+                    cpuHistory.add(newStats.cpuUsage)
+                    if (cpuHistory.size > 60) cpuHistory.removeAt(0)
 
-                gpuComputeHistory.add(newStats.gpuUsageCompute)
-                if (gpuComputeHistory.size > 60) gpuComputeHistory.removeAt(0)
+                    ramHistory.add(newStats.ramUsed.toFloat())
+                    if (ramHistory.size > 60) ramHistory.removeAt(0)
 
-                gpuMemHistory.add(newStats.gpuMemoryUsed.toFloat())
-                if (gpuMemHistory.size > 60) gpuMemHistory.removeAt(0)
+                    gpu3DHistory.add(newStats.gpuUsage3D)
+                    if (gpu3DHistory.size > 60) gpu3DHistory.removeAt(0)
 
-                val diskActivity = (newStats.storageReadSpeed + newStats.storageWriteSpeed).toFloat() / (200L * 1024 * 1024)
-                diskHistory.add(diskActivity.coerceIn(0f, 1f))
-                if (diskHistory.size > 60) diskHistory.removeAt(0)
+                    gpuCopyHistory.add(newStats.gpuUsageCopy)
+                    if (gpuCopyHistory.size > 60) gpuCopyHistory.removeAt(0)
 
-                netSendHistory.add(newStats.networkSendSpeed.toFloat())
-                if (netSendHistory.size > 60) netSendHistory.removeAt(0)
+                    gpuComputeHistory.add(newStats.gpuUsageCompute)
+                    if (gpuComputeHistory.size > 60) gpuComputeHistory.removeAt(0)
 
-                netReceiveHistory.add(newStats.networkReceiveSpeed.toFloat())
-                if (netReceiveHistory.size > 60) netReceiveHistory.removeAt(0)
+                    gpuMemHistory.add(newStats.gpuMemoryUsed.toFloat())
+                    if (gpuMemHistory.size > 60) gpuMemHistory.removeAt(0)
 
-                val bStats = newStats.batteryStats
-                if (bStats != null) {
-                    batteryHistory.add(bStats.level.toFloat())
-                    if (batteryHistory.size > 60) batteryHistory.removeAt(0)
+                    val diskActivity = (newStats.storageReadSpeed + newStats.storageWriteSpeed).toFloat() / (200L * 1024 * 1024)
+                    diskHistory.add(diskActivity.coerceIn(0f, 1f))
+                    if (diskHistory.size > 60) diskHistory.removeAt(0)
 
-                    tempHistory.add(bStats.temperatureC)
-                    if (tempHistory.size > 60) tempHistory.removeAt(0)
+                    netSendHistory.add(newStats.networkSendSpeed.toFloat())
+                    if (netSendHistory.size > 60) netSendHistory.removeAt(0)
+
+                    netReceiveHistory.add(newStats.networkReceiveSpeed.toFloat())
+                    if (netReceiveHistory.size > 60) netReceiveHistory.removeAt(0)
+
+                    val bStats = newStats.batteryStats
+                    if (bStats != null) {
+                        batteryHistory.add(bStats.level.toFloat())
+                        if (batteryHistory.size > 60) batteryHistory.removeAt(0)
+
+                        tempHistory.add(bStats.temperatureC)
+                        if (tempHistory.size > 60) tempHistory.removeAt(0)
+                    }
                 }
             }
         }
 
-        viewModelScope.launch {
-            while (true) {
-                refreshProcesses()
+        processPollingJob = viewModelScope.launch {
+            while (isActive) {
+                if (isPollingActive) {
+                    refreshProcesses()
+                }
                 delay(2.seconds)
             }
         }
     }
 
-    // ── Disk Benchmark ────────────────────────────────────────────────────────
-    /**
-     * Proper disk benchmark:
-     *  • Uses FileDescriptor.sync() (fdatasync) so writes actually hit flash
-     *  • 3-pass write average to reduce variance
-     *  • 3-pass sequential read average
-     *  • Live progress + phase label
-     *  • 100 MB test file for meaningful numbers (falls back to 50 MB on low storage)
-     *  • Drop OS page-cache between write and read (via re-open) so reads are real
-     */
     fun runDiskBenchmark() {
         viewModelScope.launch {
             isTestingDisk.value   = true
@@ -174,27 +200,22 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 val tmpFile  = File(cacheDir, "disk_bench.tmp")
 
                 try {
-                    // ── Choose test size based on available space ─────────────
                     val freeBytes = cacheDir.freeSpace
                     val testSize  = when {
-                        freeBytes > 200L * 1024 * 1024 -> 100L * 1024 * 1024   // 100 MB
-                        freeBytes > 80L  * 1024 * 1024 ->  50L * 1024 * 1024   //  50 MB
-                        freeBytes > 30L  * 1024 * 1024 ->  20L * 1024 * 1024   //  20 MB
+                        freeBytes > 200L * 1024 * 1024 -> 100L * 1024 * 1024
+                        freeBytes > 80L  * 1024 * 1024 ->  50L * 1024 * 1024
+                        freeBytes > 30L  * 1024 * 1024 ->  20L * 1024 * 1024
                         else -> throw IllegalStateException("Not enough storage space for benchmark")
                     }
                     val testSizeMB = testSize / 1024.0 / 1024.0
-                    val chunkSize  = 4 * 1024 * 1024   // 4 MB chunks (realistic block I/O)
+                    val chunkSize  = 4 * 1024 * 1024
                     val passes     = 3
 
-                    // Pre-fill buffer with random-ish data (not zero – bypasses some optimisations)
                     val buf = ByteArray(chunkSize)
                     for (i in buf.indices step 8) {
-                        buf[i] = (i % 251).toByte()   // simple non-zero pattern, fast to fill
+                        buf[i] = (i % 251).toByte()
                     }
 
-                    // ══════════════════════════════════════════════════════════
-                    //  WRITE TEST  (with fdatasync per pass → real flash speed)
-                    // ══════════════════════════════════════════════════════════
                     val writeSpeeds = DoubleArray(passes)
                     for (pass in 0 until passes) {
                         setPhase("Write pass ${pass + 1}/$passes", 0f + pass.toFloat() / passes * 0.5f)
@@ -206,16 +227,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                                 val toWrite = minOf(chunkSize.toLong(), testSize - written).toInt()
                                 fos.write(buf, 0, toWrite)
                                 written += toWrite
-                                // Update progress within the write half (0–50%)
                                 val passProgress = written.toFloat() / testSize
                                 setPhase(
                                     "Write pass ${pass + 1}/$passes — ${(testSizeMB * passProgress).toInt()} / ${testSizeMB.toInt()} MB",
                                     (pass.toFloat() / passes + passProgress / passes) * 0.5f
                                 )
                             }
-                            // fdatasync: flush kernel buffers → controller buffer → NAND
                             fos.flush()
-                            fos.fd.sync()     // <-- This is the key: forces real write to flash
+                            fos.fd.sync()
                         }
 
                         val elapsedSec = (System.nanoTime() - t0) / 1_000_000_000.0
@@ -224,16 +243,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
                     val avgWriteMBps = writeSpeeds.average()
 
-                    // ══════════════════════════════════════════════════════════
-                    //  READ TEST  (re-open file each pass → defeats readahead cache)
-                    // ══════════════════════════════════════════════════════════
                     val readSpeeds = DoubleArray(passes)
                     for (pass in 0 until passes) {
                         setPhase("Read pass ${pass + 1}/$passes", 0.5f + pass.toFloat() / passes * 0.5f)
                         var totalRead = 0L
                         val t0 = System.nanoTime()
 
-                        // Use RandomAccessFile to allow controlled reads without full readBytes()
                         RandomAccessFile(tmpFile, "r").use { raf ->
                             raf.seek(0)
                             val readBuf = ByteArray(chunkSize)
@@ -255,10 +270,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     }
 
                     val avgReadMBps = readSpeeds.average()
-
                     tmpFile.delete()
 
-                    // ── Format individual pass results ────────────────────────
                     val writeDetails = writeSpeeds.mapIndexed { i, v ->
                         "W${i+1}: ${String.format(Locale.US, "%.0f", v)} MB/s"
                     }.joinToString("  ")
@@ -310,7 +323,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             cpuBenchProgress.value = 0f
             cpuBenchPhase.value = "Starting CPU Benchmark…"
             try {
-                val result = cpuEngine.runBenchmark { phase, progress ->
+                val result = runCpuBenchmarkUseCase { phase, progress ->
                     withContext(Dispatchers.Main) {
                         cpuBenchPhase.value = phase
                         cpuBenchProgress.value = progress.coerceIn(0f, 1f)
@@ -342,7 +355,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             gpuBenchProgress.value = 0f
             gpuBenchPhase.value = "Starting 4K 120Hz Extreme GPU Benchmark…"
             try {
-                val result = gpuEngine.runBenchmark { phase, progress ->
+                val result = runGpuBenchmarkUseCase { phase, progress ->
                     withContext(Dispatchers.Main) {
                         gpuBenchPhase.value = phase
                         gpuBenchProgress.value = progress.coerceIn(0f, 1f)
@@ -352,7 +365,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     gpuTestResult.value = result.summary
                     gpuBenchProgress.value = 1f
                     gpuBenchPhase.value = "Complete"
-                    // If hardware renderer was found, update device specs so GPU card displays it!
                     if (result.renderer.isNotBlank() && result.renderer != "Adreno GPU" && result.renderer != "System Graphics") {
                         val currentSpecs = deviceSpecs.value
                         if (currentSpecs != null) {
@@ -383,7 +395,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             stressTestPhase.value = "Initializing 2-Min Full Device Stress Test..."
 
             try {
-                val result = stressEngine.runStressTest { phase, progress, timeRemainingSec, currentHistory ->
+                val result = runFullDeviceStressTestUseCase { phase, progress, timeRemainingSec, currentHistory ->
                     viewModelScope.launch(Dispatchers.Main) {
                         stressTestPhase.value = phase
                         stressTestProgress.value = progress
@@ -414,7 +426,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun refreshProcesses() {
         viewModelScope.launch {
             val processes = withContext(Dispatchers.IO) {
-                repository.getRunningProcesses()
+                fetchTelemetryUseCase.getRunningProcesses()
             }
             runningProcesses.clear()
             runningProcesses.addAll(processes.filter { it.packageName !in dismissedPackages })
@@ -426,7 +438,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             dismissedPackages.add(packageName)
         }
         viewModelScope.launch(Dispatchers.IO) {
-            repository.endTask(packageName, pid)
+            manageProcessesUseCase.killProcess(packageName, pid)
             withContext(Dispatchers.Main) {
                 runningProcesses.removeAll { it.packageName == packageName || (pid > 0 && it.pid == pid) }
                 onComplete(packageName)
@@ -442,7 +454,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 if (process.packageName.isNotBlank()) {
                     dismissedPackages.add(process.packageName)
                 }
-                repository.endTask(process.packageName, process.pid)
+                manageProcessesUseCase.killProcess(process.packageName, process.pid)
             }
             withContext(Dispatchers.Main) {
                 runningProcesses.removeAll { it.packageName != myPkg && it.packageName.isNotBlank() }

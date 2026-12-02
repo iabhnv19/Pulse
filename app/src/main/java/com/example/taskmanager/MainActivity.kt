@@ -26,6 +26,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavDestination.Companion.hierarchy
 import androidx.navigation.NavGraph.Companion.findStartDestination
@@ -37,6 +39,7 @@ import com.example.taskmanager.ui.DashboardScreen
 import com.example.taskmanager.ui.ProcessListScreen
 import com.example.taskmanager.ui.SpecsScreen
 import com.example.taskmanager.ui.theme.TaskManagerTheme
+import dagger.hilt.android.AndroidEntryPoint
 
 sealed class Screen(val route: String, val label: String, val icon: ImageVector) {
     object Dashboard : Screen("dashboard", "Dashboard", Icons.Default.Monitor)
@@ -44,6 +47,7 @@ sealed class Screen(val route: String, val label: String, val icon: ImageVector)
     object Specs : Screen("specs", "Specs", Icons.Default.Info)
 }
 
+@AndroidEntryPoint
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -52,6 +56,22 @@ class MainActivity : ComponentActivity() {
             TaskManagerTheme {
                 val navController = rememberNavController()
                 val viewModel: MainViewModel = viewModel()
+
+                // Lifecycle-aware polling observer
+                val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+                DisposableEffect(lifecycleOwner) {
+                    val observer = LifecycleEventObserver { _, event ->
+                        when (event) {
+                            Lifecycle.Event.ON_RESUME -> viewModel.setPollingActive(true)
+                            Lifecycle.Event.ON_STOP -> viewModel.setPollingActive(false)
+                            else -> {}
+                        }
+                    }
+                    lifecycleOwner.lifecycle.addObserver(observer)
+                    onDispose {
+                        lifecycleOwner.lifecycle.removeObserver(observer)
+                    }
+                }
                 
                 val items = listOf(
                     Screen.Dashboard,

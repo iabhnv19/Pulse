@@ -32,9 +32,18 @@ data class StressTestResult(
 
 class FullDeviceStressTestEngine(private val context: Context) {
 
+    // Reusable RAM buffer to prevent GC churn in Phase 3
+    private val reusableRamBuffer by lazy { IntArray((16 * 1024 * 1024) / 4) }
+
     suspend fun runStressTest(
         onProgress: (phase: String, progress: Float, timeRemainingSec: Int, currentHistory: List<Float>) -> Unit
     ): StressTestResult = withContext(Dispatchers.Default) {
+        // ── 5-Second CPU Stabilization & Thermal Pre-Cool Check ────────────────
+        for (stabSec in 5 downTo 1) {
+            onProgress("Stabilizing Thermal Baseline ($stabSec s)...", 0f, 125, emptyList())
+            delay(1000L)
+        }
+
         val totalDurationSec = 120
         val cores = Runtime.getRuntime().availableProcessors()
 
@@ -215,8 +224,7 @@ class FullDeviceStressTestEngine(private val context: Context) {
     }
 
     private fun runRamWorkload(): Long {
-        val sizeMB = 32
-        val buf = IntArray((sizeMB * 1024 * 1024) / 4)
+        val buf = reusableRamBuffer
         for (i in buf.indices step 8) {
             buf[i] = i xor 0x5A5A5A5A
         }
