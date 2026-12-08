@@ -9,7 +9,6 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withContext
 import java.security.MessageDigest
 import java.util.Locale
-import kotlin.math.sin
 import kotlin.math.sqrt
 
 data class CpuBenchmarkResult(

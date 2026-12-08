@@ -1,5 +1,8 @@
 package com.example.taskmanager
 
+import androidx.compose.runtime.Immutable
+
+@Immutable
 data class BatteryStats(
     val level: Int,
     val isCharging: Boolean,
@@ -12,6 +15,7 @@ data class BatteryStats(
     val thermalStatus: String
 )
 
+@Immutable
 data class SystemStats(
     val cpuUsage: Float,
     val ramUsed: Long,
@@ -49,6 +53,7 @@ data class SystemStats(
     val batteryStats: BatteryStats? = null
 )
 
+@Immutable
 data class DeviceSpecs(
     val processorName: String,
     val gpuName: String,
@@ -76,6 +81,7 @@ data class DeviceSpecs(
     val gpuHardwareReserved: String
 )
 
+@Immutable
 data class AppProcess(
     val pid: Int,
     val processName: String,
